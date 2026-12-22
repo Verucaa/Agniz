@@ -29,7 +29,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run unit and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest :shared:jvmSharedTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :shared:jvmTest --no-daemon
 
       - name: Prepare Release Keystore
         env:
