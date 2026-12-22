@@ -28,8 +28,30 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest :shared:allTests --no-daemon -x iosX64Test -x iosArm64Test -x iosSimulatorArm64Test
+      - name: Run App unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Auto-detect and run :shared tests
+        run: |
+          echo "Mencari task test di modul :shared..."
+          TEST_TASKS=$(./gradlew :shared:tasks --all --no-daemon | grep -E '^[a-zA-Z0-9_]+Test\b' | awk '{print $1}' | tr '\n' ' ')
+          echo "Task test ditemukan: $TEST_TASKS"
+
+          if [ -z "$TEST_TASKS" ]; then
+            echo "Tidak ada task test di :shared, dilewati."
+            exit 0
+          fi
+
+          CMD="./gradlew"
+          for t in $TEST_TASKS; do
+            case "$t" in
+              *ios*|*Ios*) echo "Skip iOS test: $t" ;;
+              *) CMD="$CMD :shared:$t" ;;
+            esac
+          done
+
+          echo "Menjalankan: $CMD --no-daemon"
+          $CMD --no-daemon
 
       - name: Prepare Release Keystore
         env:
