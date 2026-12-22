@@ -1,0 +1,646 @@
+/**
+ * Agniz Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package com.agniz.shared.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.agniz.shared.BuildConfig
+import com.agniz.shared.generated.resources.Res
+import com.agniz.shared.generated.resources.about_play_favorite_song
+import com.agniz.shared.generated.resources.app_name
+import com.agniz.shared.generated.resources.back
+import com.agniz.shared.generated.resources.build_type_release
+import com.agniz.shared.generated.resources.close
+import com.agniz.shared.generated.resources.devmode_already_active
+import com.agniz.shared.generated.resources.devtools_enabled
+import com.agniz.shared.generated.resources.play
+import com.agniz.shared.generated.resources.stands_with_palestine
+import com.agniz.shared.settings.Settings
+import com.agniz.shared.ui.components.AlertDialog
+import com.agniz.shared.ui.components.CollapsingTopAppBar
+import com.agniz.shared.ui.components.images.AsyncImage
+import com.agniz.shared.ui.icons.AgnizIcons
+import com.agniz.shared.ui.theme.AgnizAmbientAuraBackdrop
+import com.agniz.shared.ui.theme.DefaultThemeColor
+import com.agniz.shared.ui.theme.rememberAgnizGlassTokens
+import com.agniz.shared.ui.utils.toPolygonShape
+import com.agniz.shared.ui.utils.verticalScrollWithDrag
+import com.agniz.shared.utils.getAppArchitecture
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutScreen(
+    logo: Painter,
+    modifier: Modifier = Modifier,
+    appName: String = "",
+    version: String = BuildConfig.APP_VERSION,
+    architecture: String = remember { getAppArchitecture().uppercase() },
+    isDebug: Boolean = BuildConfig.DEBUG,
+    colorScheme: ColorScheme = MaterialTheme.colorScheme,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    bottomInset: Dp = 0.dp,
+    onNavigateBack: (() -> Unit)? = null,
+    onOpenCommunityLink: ((AboutCommunityLink) -> Unit)? = null,
+    onDevtoolsUnlocked: () -> Unit = {},
+    onPlayFavoriteSong: ((videoId: String) -> Unit)? = null,
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var logoClickCount by rememberSaveable { mutableIntStateOf(0) }
+    var devtoolsUnlocked by remember { mutableStateOf(Settings.shared.devtoolsUnlocked) }
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val text = rememberAboutScreenText()
+    val devtoolsEnabledMessage = stringResource(Res.string.devtools_enabled)
+    val devmodeAlreadyActiveMessage = stringResource(Res.string.devmode_already_active)
+    val playFavoriteMessage = stringResource(Res.string.about_play_favorite_song)
+    val playLabel = stringResource(Res.string.play)
+    val uriHandler = LocalUriHandler.current
+    var selectedContributor by remember { mutableStateOf<AboutContributor?>(null) }
+    var showLicenseDialog by remember { mutableStateOf(false) }
+    val openCommunityLink =
+        onOpenCommunityLink ?: { link: AboutCommunityLink ->
+            val _ = runCatching { uriHandler.openUri(link.url) }
+            Unit
+        }
+
+    val onContributorLongClick: ((AboutContributor) -> Unit)? =
+        onPlayFavoriteSong?.let { play ->
+            { contributor ->
+                contributor.favoriteSongVideoId?.let { videoId ->
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        if (snackbarHostState.showSnackbar(playFavoriteMessage, playLabel) == SnackbarResult.ActionPerformed) play(videoId)
+                    }
+                }
+            }
+        }
+
+    fun handleLogoClick() {
+        if (devtoolsUnlocked) {
+            coroutineScope.launch { snackbarHostState.showSnackbar(devmodeAlreadyActiveMessage) }
+        } else if (++logoClickCount >= 3) {
+            logoClickCount = 0
+            devtoolsUnlocked = true
+            Settings.shared.devtoolsUnlocked = true
+            onDevtoolsUnlocked()
+            coroutineScope.launch { snackbarHostState.showSnackbar(devtoolsEnabledMessage) }
+        }
+    }
+
+    Scaffold(
+        modifier =
+            if (onNavigateBack != null) {
+                modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+            } else {
+                modifier
+            },
+        containerColor = if (onNavigateBack == null) Color.Transparent else colorScheme.surface,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            if (onNavigateBack != null) {
+                CollapsingTopAppBar(
+                    title = text.title,
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                            Icon(
+                                AgnizIcons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(Res.string.back),
+                            )
+                        }
+                    },
+                    colors =
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = colorScheme.surface,
+                            scrolledContainerColor = colorScheme.surfaceContainerHigh,
+                        ),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
+        },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomInset),
+            )
+        },
+    ) { paddingValues ->
+        AgnizAmbientAuraBackdrop(
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScrollWithDrag(rememberScrollState())
+                        .padding(contentPadding)
+                        .padding(bottom = bottomInset),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                AppHeaderCard(
+                    logo = logo,
+                    appName = appName,
+                    version = version,
+                    architecture = architecture,
+                    isDebug = isDebug,
+                    colorScheme = colorScheme,
+                    onLogoClick = ::handleLogoClick,
+                )
+
+                CommunitySection(
+                    text = text,
+                    onOpenLink = openCommunityLink,
+                )
+
+                CollaboratorsList(
+                    contributors = listOf(AboutContributors.lead),
+                    text = text,
+                    title = text.creatorSection,
+                    avatarSize = 64.dp,
+                    colorScheme = colorScheme,
+                    onContributorClick = { selectedContributor = it },
+                    onContributorLongClick = onContributorLongClick,
+                )
+
+                if (AboutContributors.leads.isNotEmpty()) {
+                    CollaboratorsList(
+                        contributors = AboutContributors.leads,
+                        text = text,
+                        title = text.leadsSection,
+                        avatarSize = 64.dp,
+                        colorScheme = colorScheme,
+                        onContributorClick = { selectedContributor = it },
+                        onContributorLongClick = onContributorLongClick,
+                    )
+                }
+
+                if (AboutContributors.collaborators.isNotEmpty()) {
+                    CollaboratorsList(
+                        contributors = AboutContributors.collaborators,
+                        text = text,
+                        colorScheme = colorScheme,
+                        onContributorClick = { selectedContributor = it },
+                        onContributorLongClick = onContributorLongClick,
+                    )
+                }
+
+            val attributionGlass = rememberAgnizGlassTokens(elevated = true)
+            Surface(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(role = Role.Button, onClickLabel = text.license) { showLicenseDialog = true }
+                        .testTag("about_license_card"),
+                shape = RoundedCornerShape(20.dp),
+                color = if (attributionGlass.enabled) attributionGlass.elevatedContainerColor else colorScheme.surfaceContainer,
+                border = if (attributionGlass.enabled) attributionGlass.borderStroke else null,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "GNU GPL-3.0 — Agniz",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary,
+                    )
+                    Text(
+                        text = "Agniz is open-source software licensed under the GNU General Public License v3.0 (GPL-3.0). Copyright (C) 2026 Agniz.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Text(
+                text = text.licenseDescription,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(role = Role.Button, onClickLabel = text.license) { showLicenseDialog = true }
+                        .testTag("about_license_button")
+                        .padding(16.dp),
+            )
+
+            Text(
+                text = stringResource(Res.string.stands_with_palestine),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                color = colorScheme.onSurfaceVariant,
+            )
+            }
+        }
+    }
+
+    selectedContributor?.let { contributor ->
+        AuthorInfoSheet(
+            contributor = contributor,
+            colorScheme = colorScheme,
+            onDismiss = { selectedContributor = null },
+            onOpenUrl = { url -> val _ = runCatching { uriHandler.openUri(url) } },
+        )
+    }
+
+    if (showLicenseDialog) {
+        AlertDialog(
+            onDismissRequest = { showLicenseDialog = false },
+            title = {
+                Text(
+                    text = "GNU GPL-3.0 — Agniz",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScrollWithDrag(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Copyright (C) 2026 Agniz",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colorScheme.primary,
+                    )
+                    Text(
+                        text = "Agniz is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License v3.0 for more details.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showLicenseDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.close))
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun contributorShape(contributor: AboutContributor): Shape =
+    when (contributor.avatarShape) {
+        AboutAvatarShape.COOKIE_4_SIDED -> MaterialShapes.Cookie4Sided.toPolygonShape()
+        AboutAvatarShape.COOKIE_6_SIDED -> MaterialShapes.Cookie6Sided.toPolygonShape()
+        AboutAvatarShape.COOKIE_9_SIDED -> MaterialShapes.Cookie9Sided.toPolygonShape()
+        AboutAvatarShape.BURST -> MaterialShapes.Cookie12Sided.toPolygonShape()
+        AboutAvatarShape.PUFFY_DIAMOND -> MaterialShapes.Cookie4Sided.toPolygonShape()
+        AboutAvatarShape.SUNNY -> MaterialShapes.Cookie9Sided.toPolygonShape()
+        AboutAvatarShape.GEM -> MaterialShapes.Cookie12Sided.toPolygonShape()
+    }
+
+@Composable
+private fun AppHeaderCard(
+    logo: Painter,
+    appName: String,
+    version: String,
+    architecture: String,
+    isDebug: Boolean,
+    colorScheme: ColorScheme,
+    onLogoClick: () -> Unit,
+) {
+    val glassTokens = rememberAgnizGlassTokens(elevated = true, colorScheme = colorScheme)
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = if (glassTokens.enabled) glassTokens.elevatedContainerColor else colorScheme.surfaceContainer,
+            ),
+        border = if (glassTokens.enabled) glassTokens.borderStroke else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .logoStripes(logo, colorScheme.primary.copy(alpha = 0.08f))
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+        ) {
+            Surface(
+                onClick = onLogoClick,
+                shape = RoundedCornerShape(30.dp),
+                color = Color(0xFF141416),
+                border =
+                    BorderStroke(
+                        1.15.dp,
+                        Brush.linearGradient(
+                            colors =
+                                listOf(
+                                    Color.White.copy(alpha = 0.48f),
+                                    DefaultThemeColor.copy(alpha = 0.65f),
+                                    Color.White.copy(alpha = 0.14f),
+                                ),
+                        ),
+                    ),
+                modifier = Modifier.size(112.dp),
+            ) {
+                Image(
+                    painter = logo,
+                    contentDescription = stringResource(Res.string.app_name),
+                    colorFilter = ColorFilter.tint(Color.White, BlendMode.SrcIn),
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = appName.ifBlank { stringResource(Res.string.app_name) },
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                InfoBadge(
+                    version,
+                    colorScheme.surfaceContainerHighest,
+                    colorScheme.onSurfaceVariant,
+                )
+                InfoBadge(architecture, colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant)
+                if (!isDebug) {
+                    InfoBadge(
+                        stringResource(Res.string.build_type_release),
+                        colorScheme.secondaryContainer,
+                        colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.logoStripes(
+    logo: Painter,
+    tint: Color,
+): Modifier =
+    drawWithCache {
+        val iconSize = 20.dp.toPx()
+        val columnSpacing = 36.dp.toPx()
+        val rowSpacing = 56.dp.toPx()
+        val colorFilter = ColorFilter.tint(tint, BlendMode.SrcIn)
+        val reach = size.width + size.height
+        onDrawBehind {
+            clipRect {
+                rotate(-45f) {
+                    var row = 0
+                    var y = center.y - reach
+                    while (y < center.y + reach) {
+                        var x = center.x - reach + if (row % 2 == 0) 0f else columnSpacing / 2
+                        while (x < center.x + reach) {
+                            translate(x, y) { with(logo) { draw(Size(iconSize, iconSize), colorFilter = colorFilter) } }
+                            x += columnSpacing
+                        }
+                        y += rowSpacing
+                        row++
+                    }
+                }
+            }
+        }
+    }
+
+@Composable
+private fun InfoBadge(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(shape = RoundedCornerShape(20.dp), color = containerColor, contentColor = contentColor) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun ContributorAvatar(
+    contributor: AboutContributor,
+    size: Dp,
+    colorScheme: ColorScheme,
+) {
+    val shape = contributorShape(contributor)
+    val avatarUrl = contributor.avatarUrl
+    Surface(
+        modifier = Modifier.size(size),
+        shape = shape,
+        color = colorScheme.surfaceContainerHighest,
+        tonalElevation = 4.dp,
+    ) {
+        if (avatarUrl != null) {
+            AsyncImage(
+                url = avatarUrl,
+                contentDescription = null,
+                shape = shape,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors =
+                                    listOf(
+                                        DefaultThemeColor.copy(alpha = 0.30f),
+                                        colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                    ),
+                            ),
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = contributorInitials(contributor.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollaboratorsList(
+    contributors: List<AboutContributor>,
+    text: AboutScreenText,
+    colorScheme: ColorScheme,
+    onContributorClick: (AboutContributor) -> Unit,
+    onContributorLongClick: ((AboutContributor) -> Unit)?,
+    title: String? = text.collaborators,
+    avatarSize: Dp = 48.dp,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        title?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp).semantics { heading() },
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            contributors.forEachIndexed { index, contributor ->
+                val shape =
+                    RoundedCornerShape(
+                        topStart = if (index == 0) 20.dp else 5.dp,
+                        topEnd = if (index == 0) 20.dp else 5.dp,
+                        bottomStart = if (index == contributors.lastIndex) 20.dp else 5.dp,
+                        bottomEnd = if (index == contributors.lastIndex) 20.dp else 5.dp,
+                    )
+                val glassTokens = rememberAgnizGlassTokens(colorScheme = colorScheme)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    color = if (glassTokens.enabled) glassTokens.containerColor else colorScheme.surfaceContainer,
+                    border = if (glassTokens.enabled) glassTokens.subtleBorderStroke else null,
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onLongClick =
+                                        onContributorLongClick
+                                            ?.takeIf { contributor.favoriteSongVideoId != null }
+                                            ?.let { { it(contributor) } },
+                                    onClick = { onContributorClick(contributor) },
+                                ).padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ContributorAvatar(
+                            contributor = contributor,
+                            size = avatarSize,
+                            colorScheme = colorScheme,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = contributor.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = text.roleLabel(contributor.role),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = AgnizIcons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

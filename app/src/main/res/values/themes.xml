@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Agniz.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/startup_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.Agniz</item>
+    </style>
+    <style name="Theme.Agniz" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/startup_background</item>
+        <item name="android:colorBackground">@color/startup_background</item>
+    </style>
+</resources>
