@@ -186,7 +186,6 @@ plugins {
 
 java {
     toolchain {
-        // Turun dari 25 ke 21 agar Robolectric stabil
         languageVersion.set(JavaLanguageVersion.of(21))
         vendor.set(JvmVendorSpec.ADOPTIUM)
     }
@@ -285,7 +284,8 @@ android {
             val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
             storeFile = file(keystorePath)
             storePassword = System.getenv("STORE_PASSWORD")
-            keyAlias = "upload"
+            // Alias keystore Anda adalah "agniz-app"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "agniz-app"
             keyPassword = System.getenv("KEY_PASSWORD")
         }
         create("debugConfig") {
@@ -339,7 +339,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
-    // WAJIB untuk Robolectric: agar resource & manifest Android tersedia saat unit test
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -522,7 +521,6 @@ tasks.matching { it.name.endsWith("UnitTestJavaRes") }.configureEach {
 }
 
 tasks.withType<Test>().configureEach {
-    // Flag khusus JDK 21 (bukan JDK 25)
     jvmArgs(
         "--add-opens=java.base/java.lang=ALL-UNNAMED",
         "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
@@ -531,8 +529,6 @@ tasks.withType<Test>().configureEach {
         "--add-opens=java.base/java.nio=ALL-UNNAMED",
         "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
     )
-    // Agar Robolectric tidak salah pilih SDK platform
-    systemProperty("robolectric.logging", "stdout")
 }
 
 tasks.configureEach {
