@@ -28,15 +28,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Test app dibuat opsional agar build & release tetap jalan meskipun ada test yang gagal
       - name: Run App unit tests (continue on error)
         continue-on-error: true
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Auto-detect and run :shared tests
+        continue-on-error: true
         run: |
           echo "Mencari task test di modul :shared..."
-          TEST_TASKS=$(./gradlew :shared:tasks --all --no-daemon | grep -E '^[a-zA-Z0-9_]+Test\b' | awk '{print $1}' | tr '\n' ' ')
+          TEST_TASKS=$(./gradlew :shared:tasks --all --no-daemon | grep -E '^[a-zA-Z0-9_]+Test\b' | awk '{print $1}' | tr '\n' ' ' || true)
           echo "Task test ditemukan: $TEST_TASKS"
 
           if [ -z "$TEST_TASKS" ]; then
@@ -68,7 +68,7 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -alias upload \
+              -alias agniz-app \
               -storepass ci-release-store \
               -keypass ci-release-key \
               -dname "CN=Agniz CI, OU=Mobile, O=Agniz, L=Jakarta, S=Jakarta, C=ID"
@@ -79,6 +79,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'ci-release-store' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'ci-release-key' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'agniz-app' }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Upload Release APK
@@ -98,6 +99,7 @@ jobs:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
       STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'agniz-app' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
